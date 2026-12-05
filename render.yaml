@@ -1,0 +1,21 @@
+# نشر على Render (render.com) — خطة مجانية، من غير كارت.
+# البوت بيشتغل webhook: تيليجرام بيبعت الرسالة للخدمة، والخدمة بتصحى لو كانت نايمة.
+# Render بيحط RENDER_EXTERNAL_URL لوحده، والبوت بيستخدمه عشان يسجل الويب هوك — مش محتاج تعمله حاجة.
+services:
+  - type: web
+    name: sanad-psych-bot
+    runtime: docker
+    plan: free
+    region: frankfurt
+    autoDeploy: true
+    envVars:
+      - key: BOT_TOKEN
+        sync: false          # هتحطها من لوحة Render، مش في الملف
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.5-flash-lite
+      - key: DATA_DIR
+        value: /tmp/sanad-data

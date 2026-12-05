@@ -1,0 +1,4 @@
+python-telegram-bot==22.8
+tornado==6.5.10
+edge-tts==7.4.2
+httpx==0.28.1
