@@ -1,9 +1,11 @@
+# ffmpeg جاهز من صورة ثابتة — من غير apt-get، البناء أسرع وأخف بكتير
+FROM mwader/static-ffmpeg:latest AS ffmpeg
+
 FROM python:3.12-slim
 
-# ffmpeg لازم لتحويل الصوت من mp3 لـ ogg/opus (voice note حقيقي في تيليجرام)
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
+COPY --from=ffmpeg /ffprobe /usr/local/bin/ffprobe
+RUN chmod +x /usr/local/bin/ffmpeg /usr/local/bin/ffprobe
 
 WORKDIR /app
 
@@ -14,8 +16,11 @@ COPY . .
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    DATA_DIR=/tmp/sanad-data
+    DATA_DIR=/tmp/sanad-data \
+    PORT=8080
 
 RUN mkdir -p /tmp/sanad-data
+
+EXPOSE 8080
 
 CMD ["python", "bot.py"]
