@@ -225,6 +225,10 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             _store().set_lang(uid, guess, locked=False)
     lang = user_lang(uid)
     family = lang_family(lang)
+    try:
+        await scheduler.subscribe(update.effective_chat.id, uid, lang)
+    except Exception:
+        pass
     await update.effective_message.reply_text(
         ui.t("welcome", family),
         parse_mode=ParseMode.HTML,
@@ -408,6 +412,19 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await message.set_reaction(ReactionTypeEmoji(reaction_for(text)))
     except Exception:
         pass
+    if "الرسايل اليوميه" in text or "الرسايل اليومية" in text:
+        if text.startswith(("وقف", "بطل", "الغي")):
+            await scheduler.unsubscribe(uid)
+            await message.reply_text("تمام، وقفت رسايل الصبح والليل. لو غيرت رأيك اكتب: شغل الرسايل اليومية.")
+        else:
+            await scheduler.subscribe(update.effective_chat.id, uid, data.get("lang") or "ar-eg")
+            await message.reply_text("تمام، هبعتلك رسالة الصبح ورسالة بالليل أسأل عليك.")
+        return
+    try:
+        await scheduler.subscribe(update.effective_chat.id, uid, data.get("lang") or "ar-eg")
+    except Exception:
+        pass
+
     if _looks_like_reminder(text):
         if "الغ" in text and ("مواعيد" in text or "ميعاد" in text):
             n = await scheduler.cancel(uid)
@@ -475,6 +492,7 @@ async def post_init(app: Application) -> None:
     )
     await scheduler.load()
     app.create_task(scheduler.run_loop(app))
+    app.create_task(scheduler.daily_loop(app))
     log.info("bot ready. gemini=%s", config.gemini_enabled())
 
 
