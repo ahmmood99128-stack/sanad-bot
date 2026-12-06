@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, ReactionTypeEmoji, Update
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import (
     Application,
@@ -126,6 +126,24 @@ def lang_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton("🇬🇧 English", callback_data="lang:en")],
         ]
     )
+
+
+_REACT_SAD = ("تعبان", "تعبت", "زهقان", "حزين", "مخنوق", "ضايق", "وحيد", "مش قادر",
+              "مش قادرة", "تعب", "sad", "tired", "lonely", "exhausted", "down")
+_REACT_HAPPY = ("مبسوط", "فرحان", "الحمد", "نجحت", "كوي", "عظمة",
+                "happy", "great", "thanks", "شكرا")
+
+
+def reaction_for(text: str) -> str:
+    """إيموجي ريأكت بسيط على رسالة المستخدم."""
+    t = (text or "").lower()
+    if any(w in t for w in _REACT_SAD):
+        return "❤️"
+    if any(w in t for w in _REACT_HAPPY):
+        return "🔥"
+    if "?" in t or "؟" in t:
+        return "🤔"
+    return "👍"
 
 
 def question_view(index: int, answers: dict[str, int], family: str, variants: list[int] | None = None) -> tuple[str, InlineKeyboardMarkup]:
@@ -371,6 +389,10 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     try:
         await context.bot.send_chat_action(update.effective_chat.id, "typing")
+    except Exception:
+        pass
+    try:
+        await message.set_reaction(ReactionTypeEmoji(reaction_for(text)))
     except Exception:
         pass
     context_text = _kb().context_for(text, k=config.KB_TOP_K)
