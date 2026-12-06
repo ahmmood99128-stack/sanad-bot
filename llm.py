@@ -172,3 +172,18 @@ def health() -> dict:
         "fallback_model": config.GEMINI_FALLBACK_MODEL,
         "bot_token": config.token_present(),
     }
+
+
+CHECKIN_SYSTEM = """أنت سند، بوت دعم نفسي. المستخدم طلب منك تكلمه في وقت معين.
+اكتب رسالة قصيرة من جملتين بالعامية المصرية، دافية وبسيطة، كأنك بتطمن عليه.
+ممنوع أسئلة كتير، ممنوع وعظ، ممنوع تشخيص. جملة أو جملتين وخلاص."""
+
+
+async def checkin_line(lang: str = "ar-eg") -> str | None:
+    """رسالة قصيرة تتبعت صوتيًا في الموعد اللي المستخدم حدده."""
+    return await _call(
+        [{"role": "user", "parts": [{"text": "ابعتلي رسالة"}]}],
+        CHECKIN_SYSTEM,
+        0.9,
+        120,
+    )
