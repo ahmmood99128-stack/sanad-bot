@@ -30,6 +30,7 @@ import config
 import llm
 import report as report_mod
 import safety
+import scheduler
 import ui
 import voice
 from kb.loader import KnowledgeBase
@@ -150,6 +151,12 @@ def reaction_for(text: str) -> str:
     # مفيش كلمة واضحة: نختار إيموجي مختلف لكل رسالة عشان ما يبقاش نفسه دايمًا
     return ["👍", "👌", "✨", "❤️"][sum(map(ord, t)) % 4]
 
+
+
+def _looks_like_reminder(text: str) -> bool:
+    t = (text or "").strip().lower()
+    starts = ("كلمني", "كلمنى", "فكرني", "فكرنى", "نبهني", "نبهنى", "ذكرني", "ذكرنى", "remind me", "call me")
+    return t.startswith(starts)
 
 
 def question_view(index: int, answers: dict[str, int], family: str, variants: list[int] | None = None) -> tuple[str, InlineKeyboardMarkup]:
@@ -401,6 +408,19 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await message.set_reaction(ReactionTypeEmoji(reaction_for(text)))
     except Exception:
         pass
+    if _looks_like_reminder(text):
+        if "الغ" in text and ("مواعيد" in text or "ميعاد" in text):
+            n = await scheduler.cancel(uid)
+            await message.reply_text("تمام، لغيت المواعيد." if n else "مفيش مواعيد متسجلة عندك.")
+            return
+        when = scheduler.parse_when(text)
+        if when is None:
+            await message.reply_text("تمام، تحب أكلمك الساعة كام؟ اكتب مثلاً: الساعة ٨ بالليل.")
+            return
+        await scheduler.add(update.effective_chat.id, uid, when, data.get("lang") or "ar-eg")
+        await message.reply_text(f"تمام، هبعتلك رسالة صوتية {scheduler.fmt(when)}.")
+        return
+
     context_text = _kb().context_for(text, k=config.KB_TOP_K)
     reply = await llm.chat_reply(text, data.get("lang") or "ar-eg", data.get("history", []), context_text)
     if reply is None:
@@ -448,10 +468,13 @@ async def post_init(app: Application) -> None:
             ("start", "البداية"),
             ("report", "تقريرك"),
             ("lang", "اللغة"),
+            ("remind", "كلمني بعدين"),
             ("reset", "مسح البيانات"),
             ("help", "مساعدة"),
         ]
     )
+    await scheduler.load()
+    app.create_task(scheduler.run_loop(app))
     log.info("bot ready. gemini=%s", config.gemini_enabled())
 
 
