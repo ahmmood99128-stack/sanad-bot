@@ -369,6 +369,10 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         _store().append_history(uid, "model", "[crisis guidance sent]")
         return
 
+    try:
+        await context.bot.send_chat_action(update.effective_chat.id, "typing")
+    except Exception:
+        pass
     context_text = _kb().context_for(text, k=config.KB_TOP_K)
     reply = await llm.chat_reply(text, data.get("lang") or "ar-eg", data.get("history", []), context_text)
     if reply is None:
