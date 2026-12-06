@@ -128,22 +128,28 @@ def lang_keyboard() -> InlineKeyboardMarkup:
     )
 
 
-_REACT_SAD = ("تعبان", "تعبت", "زهقان", "حزين", "مخنوق", "ضايق", "وحيد", "مش قادر",
-              "مش قادرة", "تعب", "sad", "tired", "lonely", "exhausted", "down")
-_REACT_HAPPY = ("مبسوط", "فرحان", "الحمد", "نجحت", "كوي", "عظمة",
-                "happy", "great", "thanks", "شكرا")
+_REACT_RULES = (
+    (("هههه", "😂", "ضحك", "نكتة", "lol", "haha"), "😂"),
+    (("شكرا", "متشكر", "thanks", "thank you"), "🙏"),
+    (("السلام عليكم", "اهلا", "أهلا", "صباح", "مساء", "hi", "hello"), "👋"),
+    (("تعبان", "تعبت", "زهقان", "حزين", "زعلان", "مخنوق", "ضايق", "مضايق", "قلقان",
+      "خايف", "محتار", "وحيد", "لوحدي", "مش قادر", "تعب",
+      "sad", "tired", "lonely", "anxious", "exhausted"), "❤️"),
+    (("امتحان", "مذاكرة", "ذاكر", "دراسة", "study", "exam"), "💪"),
+    (("مبسوط", "فرحان", "الحمد", "نجحت", "كوي", "عظمة", "happy", "great"), "🔥"),
+    (("؟", "?"), "🤔"),
+)
 
 
 def reaction_for(text: str) -> str:
-    """إيموجي ريأكت بسيط على رسالة المستخدم."""
-    t = (text or "").lower()
-    if any(w in t for w in _REACT_SAD):
-        return "❤️"
-    if any(w in t for w in _REACT_HAPPY):
-        return "🔥"
-    if "?" in t or "؟" in t:
-        return "🤔"
-    return "👍"
+    """إيموجي ريأكت على رسالة المستخدم، على حسب اللي بيقوله."""
+    t = (text or "").strip().lower()
+    for words, emoji in _REACT_RULES:
+        if any(w in t for w in words):
+            return emoji
+    # مفيش كلمة واضحة: نختار إيموجي مختلف لكل رسالة عشان ما يبقاش نفسه دايمًا
+    return ["👍", "👌", "✨", "❤️"][sum(map(ord, t)) % 4]
+
 
 
 def question_view(index: int, answers: dict[str, int], family: str, variants: list[int] | None = None) -> tuple[str, InlineKeyboardMarkup]:
