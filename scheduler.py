@@ -30,7 +30,7 @@ except Exception:  # pragma: no cover
 
 STATE_PATH = "state/schedules.json"
 _LOCAL = Path(config.DATA_DIR) / "schedules.json"
-_ITEMS: list[dict] = []
+_STATE: dict = {"items": [], "subs": [], "sent": {}}
 _LOADED = False
 
 _AR = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
@@ -40,10 +40,10 @@ def _gh() -> tuple[str, str]:
     return (os.getenv("GH_STATE_TOKEN") or "").strip(), (os.getenv("GH_REPO") or "").strip()
 
 
-async def _gh_pull() -> list[dict]:
+async def _gh_pull():
     tok, repo = _gh()
     if not (tok and repo):
-        return []
+        return None
     url = f"https://api.github.com/repos/{repo}/contents/{STATE_PATH}"
     try:
         async with httpx.AsyncClient(timeout=20) as c:
@@ -53,15 +53,15 @@ async def _gh_pull() -> list[dict]:
             return json.loads(base64.b64decode(r.json()["content"]).decode())
     except Exception as exc:
         log.warning("schedule pull failed: %s", exc)
-        return []
+        return None
 
 
-async def _gh_push(items: list[dict]) -> None:
+async def _gh_push(state: dict) -> None:
     tok, repo = _gh()
     if not (tok and repo):
         return
     url = f"https://api.github.com/repos/{repo}/contents/{STATE_PATH}"
-    body = base64.b64encode(json.dumps(items, ensure_ascii=False).encode()).decode()
+    body = base64.b64encode(json.dumps(state, ensure_ascii=False, indent=1).encode()).decode()
     try:
         async with httpx.AsyncClient(timeout=20) as c:
             h = {"Authorization": f"token {tok}"}
@@ -74,22 +74,54 @@ async def _gh_push(items: list[dict]) -> None:
         log.warning("schedule push failed: %s", exc)
 
 
+def _coerce(raw) -> dict:
+    """بيقبل الشكل القديم (لستة) والجديد (ديكشنري)."""
+    if isinstance(raw, list):
+        return {"items": raw, "subs": [], "sent": {}}
+    if isinstance(raw, dict):
+        return {
+            "items": raw.get("items") or [],
+            "subs": raw.get("subs") or [],
+            "sent": raw.get("sent") or {},
+        }
+    return {"items": [], "subs": [], "sent": {}}
+
+
 async def load() -> None:
-    global _ITEMS, _LOADED
-    items: list[dict] = []
+    global _STATE, _LOADED
+    raw = None
     if _LOCAL.exists():
         try:
-            items = json.loads(_LOCAL.read_text(encoding="utf-8"))
+            raw = json.loads(_LOCAL.read_text(encoding="utf-8"))
         except Exception:
-            items = []
-    if not items:
-        items = await _gh_pull()
-    _ITEMS = items
+            raw = None
+    if not raw:
+        raw = await _gh_pull()
+    _STATE = _coerce(raw)
     _LOADED = True
 
 
 def items_for(user_id: int) -> list[dict]:
-    return [i for i in _ITEMS if i.get("user") == user_id and not i.get("sent")]
+    return [i for i in _STATE["items"] if i.get("user") == user_id and not i.get("sent")]
+
+
+def is_subscribed(user_id: int) -> bool:
+    return any(x.get("user") == user_id for x in _STATE["subs"])
+
+
+async def subscribe(chat_id: int, user_id: int, lang: str) -> None:
+    if is_subscribed(user_id):
+        return
+    _STATE["subs"].append({"chat": chat_id, "user": user_id, "lang": lang})
+    await _persist()
+
+
+async def unsubscribe(user_id: int) -> int:
+    before = len(_STATE["subs"])
+    _STATE["subs"] = [x for x in _STATE["subs"] if x.get("user") != user_id]
+    if len(_STATE["subs"]) != before:
+        await _persist()
+    return before - len(_STATE["subs"])
 
 
 async def add(chat_id: int, user_id: int, due: datetime, lang: str) -> dict:
@@ -101,14 +133,14 @@ async def add(chat_id: int, user_id: int, due: datetime, lang: str) -> dict:
         "lang": lang,
         "sent": False,
     }
-    _ITEMS.append(item)
+    _STATE["items"].append(item)
     await _persist()
     return item
 
 
 async def cancel(user_id: int) -> int:
     n = 0
-    for item in _ITEMS:
+    for item in _STATE["items"]:
         if item.get("user") == user_id and not item.get("sent"):
             item["sent"] = True
             item["cancelled"] = True
@@ -121,10 +153,10 @@ async def cancel(user_id: int) -> int:
 async def _persist() -> None:
     try:
         _LOCAL.parent.mkdir(parents=True, exist_ok=True)
-        _LOCAL.write_text(json.dumps(_ITEMS, ensure_ascii=False, indent=1), encoding="utf-8")
+        _LOCAL.write_text(json.dumps(_STATE, ensure_ascii=False, indent=1), encoding="utf-8")
     except Exception as exc:
         log.warning("schedule save failed: %s", exc)
-    await _gh_push(_ITEMS)
+    await _gh_push(_STATE)
 
 
 # ------------------------------------------------------------------ تحليل الوقت
@@ -217,6 +249,52 @@ def fmt(dt: datetime) -> str:
     return f"{day} الساعة {h12}{mins} {period}"
 
 
+DAILY_SLOTS = (("morning", 8, 11), ("evening", 20, 23))
+
+
+async def daily_loop(app) -> None:
+    """صباح الخير ومساء الخير كل يوم، مع سؤال عن حاله."""
+    await asyncio.sleep(20)
+    if not _LOADED:
+        await load()
+    import llm
+    import voice
+
+    while True:
+        try:
+            now = datetime.now(TZ)
+            today = now.date().isoformat()
+            for slot, start_h, end_h in DAILY_SLOTS:
+                if not (start_h <= now.hour < end_h):
+                    continue
+                for sub in list(_STATE["subs"]):
+                    key = f"{sub['user']}:{slot}:{today}"
+                    if _STATE["sent"].get(key):
+                        continue
+                    lang = sub.get("lang") or "ar-eg"
+                    text = await llm.daily_greeting(slot, lang)
+                    if not text:
+                        continue
+                    sent = False
+                    try:
+                        path = await voice.synthesize(text, lang)
+                        with open(path, "rb") as fh:
+                            await app.bot.send_voice(chat_id=sub["chat"], voice=fh, caption=text[:200])
+                        sent = True
+                    except Exception as exc:
+                        log.warning("daily voice failed: %s", exc)
+                    if not sent:
+                        try:
+                            await app.bot.send_message(chat_id=sub["chat"], text=text)
+                        except Exception:
+                            continue
+                    _STATE["sent"][key] = True
+                    await _persist()
+        except Exception as exc:
+            log.warning("daily loop: %s", exc)
+        await asyncio.sleep(60)
+
+
 # ------------------------------------------------------------------ الإرسال
 async def run_loop(app) -> None:
     """كل 30 ثانية يشوف فيه مواعيد مستحقة ويبعتها."""
@@ -229,7 +307,7 @@ async def run_loop(app) -> None:
     while True:
         try:
             now_ts = datetime.now(TZ).timestamp()
-            due = [i for i in _ITEMS if not i.get("sent") and i.get("due", 0) <= now_ts]
+            due = [i for i in _STATE["items"] if not i.get("sent") and i.get("due", 0) <= now_ts]
             for item in due:
                 item["sent"] = True
                 text = await llm.checkin_line(item.get("lang") or "ar-eg")
