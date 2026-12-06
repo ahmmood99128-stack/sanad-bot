@@ -77,8 +77,6 @@ async def _one(model: str, contents: list[dict], system: str, temperature: float
         "generationConfig": {
             "temperature": temperature,
             "maxOutputTokens": max_tokens,
-            # التفكير بيستهلك من سقف التوكنز وبيبطّأ الرد، فبنقفله
-            "thinkingConfig": {"thinkingBudget": 0},
         },
     }
     headers = {"x-goog-api-key": config.GEMINI_API_KEY, "content-type": "application/json"}
@@ -119,7 +117,7 @@ async def chat_reply(text: str, lang: str, history: list[dict], kb_context: str 
         if turn.get("text"):
             contents.append({"role": role, "parts": [{"text": turn["text"]}]})
     contents.append({"role": "user", "parts": [{"text": text}]})
-    return await _call(contents, _system_instruction(lang, kb_context), 0.65, 450)
+    return await _call(contents, _system_instruction(lang, kb_context), 0.65, 320)
 
 
 async def voice_reply(audio: bytes, mime_type: str, lang: str, kb_context: str = "") -> str | None:
@@ -132,7 +130,7 @@ async def voice_reply(audio: bytes, mime_type: str, lang: str, kb_context: str =
             ],
         }
     ]
-    return await _call(contents, _system_instruction(lang, kb_context), 0.65, 450)
+    return await _call(contents, _system_instruction(lang, kb_context), 0.65, 320)
 
 
 async def polish_report(report_text: str, family: str) -> str | None:
