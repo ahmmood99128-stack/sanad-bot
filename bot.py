@@ -128,8 +128,8 @@ def lang_keyboard() -> InlineKeyboardMarkup:
     )
 
 
-def question_view(index: int, answers: dict[str, int], family: str) -> tuple[str, InlineKeyboardMarkup]:
-    q = assessment.question_at(index)
+def question_view(index: int, answers: dict[str, int], family: str, variants: list[int] | None = None) -> tuple[str, InlineKeyboardMarkup]:
+    q = assessment.question(index, (variants or [0] * assessment.TOTAL_QUESTIONS)[index])
     header = ui.t("progress", family).format(i=index + 1, n=assessment.TOTAL_QUESTIONS)
     text = f"<b>{header}</b>\n\n{q.text(family)}"
     rows = []
@@ -247,7 +247,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     payload = query.data or ""
 
     if payload == "assess:start":
-        _store().set_state(uid, {"step": "assess", "i": 0, "answers": {}})
+        _store().set_state(uid, {"step": "assess", "i": 0, "answers": {}, "variants": assessment.pick_variants()})
         await query.edit_message_text(ui.t("assess_intro", family))
         text, keyboard = question_view(0, {}, family)
         await context.bot.send_message(
@@ -270,7 +270,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         i = max(0, int(state.get("i", 0)) - 1)
         state["i"] = i
         _store().set_state(uid, state)
-        text, keyboard = question_view(i, state.get("answers", {}), family)
+        text, keyboard = question_view(i, state.get("answers", {}), family, state.get("variants"))
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
         return
 
@@ -279,7 +279,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         state = data.get("state") or {}
         if state.get("step") != "assess":
             return
-        current = assessment.question_at(int(state.get("i", 0)))
+        current = assessment.question(int(state.get("i", 0)), (state.get("variants") or [0] * assessment.TOTAL_QUESTIONS)[int(state.get("i", 0))])
         if qid != current.qid:
             return
         answers = dict(state.get("answers", {}))
@@ -290,7 +290,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             await query.edit_message_text("⏳")
             await _finish_assessment(context.bot, update.effective_chat.id, uid, answers, family)
             return
-        state = {"step": "assess", "i": next_i, "answers": answers}
+        state = {"step": "assess", "i": next_i, "answers": answers, "variants": state.get("variants") or assessment.pick_variants()}
         _store().set_state(uid, state)
         text, keyboard = question_view(next_i, answers, family)
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
