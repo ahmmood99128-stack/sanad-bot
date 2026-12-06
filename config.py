@@ -11,8 +11,8 @@ KB_DIR = Path(os.getenv("KB_DIR") or BASE_DIR / "kb" / "docs")
 BOT_TOKEN = (os.getenv("BOT_TOKEN") or "").strip()
 GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or "").strip()
 # الموديلات بتتقفل للمستخدمين الجدد مع الوقت، ففيه موديل احتياطي تلقائي
-GEMINI_MODEL = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash").strip()
-GEMINI_FALLBACK_MODEL = (os.getenv("GEMINI_FALLBACK_MODEL") or "gemini-3.5-flash-lite").strip()
+GEMINI_MODEL = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip()
+GEMINI_FALLBACK_MODEL = (os.getenv("GEMINI_FALLBACK_MODEL") or "gemini-flash-lite-latest").strip()
 GEMINI_BASE = (os.getenv("GEMINI_BASE") or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
 
 # آخر كام رسالة بنبعتها للموديل عشان يفضل فاكر سياق الكلام
