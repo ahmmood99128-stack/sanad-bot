@@ -2,7 +2,7 @@ name: sanad-bot
 on:
   workflow_dispatch:
   schedule:
-    - cron: '50 5,11,17,23 * * *'
+    - cron: '0 */5 * * *'
 concurrency:
   group: sanad-bot
   cancel-in-progress: false
